@@ -1,0 +1,98 @@
+name: CI matrix
+
+# Linux GCC, Linux Clang and Windows MinGW-w64 (GCC, MSYS2 MINGW64).
+# MSVC is covered by the existing windows.yml workflow.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-gcc:
+    runs-on: ubuntu-latest
+    env:
+      CC: gcc
+      CXX: g++
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v5
+    - name: Generate de_DE locale for locale tests
+      run: sudo locale-gen de_DE.UTF-8
+    - name: Show compiler
+      run: ${CXX} --version
+    - name: Configure Debug with tests
+      run: cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DRAPIDCSV_BUILD_TESTS=ON
+    - name: Build Debug
+      run: cmake --build build-debug -j2
+    - name: Test Debug
+      run: ctest --test-dir build-debug --output-on-failure -j2
+    - name: Configure Release with tests
+      run: cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DRAPIDCSV_BUILD_TESTS=ON
+    - name: Build Release
+      run: cmake --build build-release -j2
+    - name: Test Release (performance targets)
+      run: ctest --test-dir build-release --output-on-failure
+
+  linux-clang:
+    runs-on: ubuntu-latest
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v5
+    - name: Install Clang
+      run: sudo apt-get update && sudo apt-get install -y clang
+    - name: Generate de_DE locale for locale tests
+      run: sudo locale-gen de_DE.UTF-8
+    - name: Show compiler
+      run: ${CXX} --version
+    - name: Configure Debug with tests
+      run: cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DRAPIDCSV_BUILD_TESTS=ON
+    - name: Build Debug
+      run: cmake --build build-debug -j2
+    - name: Test Debug
+      run: ctest --test-dir build-debug --output-on-failure -j2
+    - name: Configure Release with tests
+      run: cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DRAPIDCSV_BUILD_TESTS=ON
+    - name: Build Release
+      run: cmake --build build-release -j2
+    - name: Test Release (performance targets)
+      run: ctest --test-dir build-release --output-on-failure
+
+  windows-mingw64:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v5
+    - name: Install MSYS2 MINGW64 toolchain
+      uses: msys2/setup-msys2@v2
+      with:
+        msystem: MINGW64
+        update: true
+        install: >-
+          mingw-w64-x86_64-gcc
+          mingw-w64-x86_64-cmake
+          mingw-w64-x86_64-ninja
+    - name: Show compiler
+      run: g++ --version
+    - name: Configure Debug with tests
+      run: cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DRAPIDCSV_BUILD_TESTS=ON
+    - name: Build Debug
+      run: cmake --build build-debug -j2
+    - name: Test Debug
+      run: ctest --test-dir build-debug --output-on-failure -j2
+    - name: Configure Release with tests
+      run: cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DRAPIDCSV_BUILD_TESTS=ON
+    - name: Build Release
+      run: cmake --build build-release -j2
+    - name: Test Release (performance targets)
+      run: ctest --test-dir build-release --output-on-failure
